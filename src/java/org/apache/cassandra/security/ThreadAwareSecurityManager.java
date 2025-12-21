@@ -20,13 +20,9 @@ package org.apache.cassandra.security;
 
 import java.lang.reflect.ReflectPermission;
 import java.security.AccessControlException;
-import java.security.AllPermission;
-import java.security.CodeSource;
 import java.security.Permission;
 import java.security.PermissionCollection;
-import java.security.Permissions;
 import java.security.Policy;
-import java.security.ProtectionDomain;
 import java.util.Collections;
 import java.util.Enumeration;
 
@@ -77,7 +73,7 @@ public final class ThreadAwareSecurityManager extends SecurityManager
     private static final RuntimePermission DYNALINK_LOOKUP_PERMISSION = new RuntimePermission("dynalink.getLookup");
     private static final RuntimePermission GET_CLASSLOADER_PERMISSION = new RuntimePermission("getClassLoader");
 
-    private static volatile boolean installed;
+    private static volatile boolean installed = true;
 
     public static void install()
     {
@@ -94,72 +90,6 @@ public final class ThreadAwareSecurityManager extends SecurityManager
         System.setSecurityManager(new ThreadAwareSecurityManager());
         LoggingSupportFactory.getLoggingSupport().onStartup();
         installed = true;
-    }
-
-    static
-    {
-        //
-        // Use own security policy to be easier (and faster) since the C* has no fine grained permissions.
-        // Either code has access to everything or code has access to nothing (UDFs).
-        // This also removes the burden to maintain and configure policy files for production, unit tests etc.
-        //
-        // Note: a permission is only granted, if there is no objector. This means that
-        // AccessController/AccessControlContext collect all applicable ProtectionDomains - only if none of these
-        // applicable ProtectionDomains denies access, the permission is granted.
-        // A ProtectionDomain can have its origin at an oridinary code-source or provided via a
-        // AccessController.doPrivileded() call.
-        //
-        Policy.setPolicy(new Policy()
-        {
-            public PermissionCollection getPermissions(CodeSource codesource)
-            {
-                // contract of getPermissions() methods is to return a _mutable_ PermissionCollection
-
-                Permissions perms = new Permissions();
-
-                if (codesource == null || codesource.getLocation() == null)
-                    return perms;
-
-                switch (codesource.getLocation().getProtocol())
-                {
-                    case "jar":   // One-JAR or Uno-Jar source
-                        if (!codesource.getLocation().getPath().startsWith("file:")) {
-                            return perms;
-                        } // else fall through and add AllPermission()
-                    case "file":  // Standard file system source
-                        // All JARs and class files reside on the file system - we can safely
-                        // assume that these classes are "good".
-                        perms.add(new AllPermission());
-                        return perms;
-                }
-
-                return perms;
-            }
-
-            public PermissionCollection getPermissions(ProtectionDomain domain)
-            {
-                return getPermissions(domain.getCodeSource());
-            }
-
-            public boolean implies(ProtectionDomain domain, Permission permission)
-            {
-                CodeSource codesource = domain.getCodeSource();
-                if (codesource == null || codesource.getLocation() == null)
-                    return false;
-
-                switch (codesource.getLocation().getProtocol())
-                {
-                    case "jar":   // One-JAR or Uno-Jar source
-                        return codesource.getLocation().getPath().startsWith("file:");
-                    case "file":  // Standard file system source
-                        // All JARs and class files reside on the file system - we can safely
-                        // assume that these classes are "good".
-                        return true;
-                }
-
-                return false;
-            }
-        });
     }
 
     private static final FastThreadLocal<Boolean> initializedThread = new FastThreadLocal<>();
