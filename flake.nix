@@ -21,18 +21,20 @@
             };
           });
     in
-    {
+      {
       devShells = forEachSupportedSystem ({ pkgs }: {
         default = pkgs.mkShell {
           packages = (with pkgs; [
-			jdk17
-			ant
-			go
+            jdk17
+            ant
+            go
+            python311
+            maven
           ]);
           shellHook = ''
             export CASSANDRA_USE_JDK11=true
-			export CASSANDRA_JDK_UNSUPPORTED=true
-          '';
+            export CASSANDRA_JDK_UNSUPPORTED=true
+            '';
         };
       });
     };
